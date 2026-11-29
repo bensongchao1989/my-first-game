@@ -42,12 +42,12 @@ jobs:
       - name: Import project
         run: "godot-linux/Godot_v${GODOT_VERSION}-stable_linux.x86_64 --headless --path . --import > import.log 2>&1"
 
-      - name: Run scene and script tests
+      - name: Run physics, shot-table and scene tests
         run: "godot-linux/Godot_v${GODOT_VERSION}-stable_linux.x86_64 --headless --path . --script res://tests/test_runner.gd > test_runner.log 2>&1"
 
-      - name: Run controller behaviour test
-        run: "godot-linux/Godot_v${GODOT_VERSION}-stable_linux.x86_64 --headless --path . --script res://tests/test_character_controller.gd -- res://scenes/player.tscn > test_controller.log 2>&1"
+      - name: Run athlete behaviour and M1 loop test
+        run: "godot-linux/Godot_v${GODOT_VERSION}-stable_linux.x86_64 --headless --path . --script res://tests/test_athlete.gd > test_athlete.log 2>&1"
 
       - name: Show test output
         if: always()
-        run: cat import.log test_runner.log test_controller.log
+        run: cat import.log test_runner.log test_athlete.log
