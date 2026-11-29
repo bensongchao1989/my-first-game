@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Godot headless tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GODOT_VERSION: 4.7.2
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache Godot binary
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: godot-linux
+          key: godot-${{ env.GODOT_VERSION }}-linux-x86_64
+
+      - name: Download Godot
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          curl -sSL -o godot.zip \
+            "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          mkdir -p godot-linux
+          unzip -q godot.zip -d godot-linux
+          chmod +x "godot-linux/Godot_v${GODOT_VERSION}-stable_linux.x86_64"
+
+      - name: Godot version
+        run: "godot-linux/Godot_v${GODOT_VERSION}-stable_linux.x86_64 --headless --version"
+
+      # A fresh checkout has no .godot/ (it is gitignored); without importing first,
+      # class_name types do not resolve and resources fail to load.
+      - name: Import project
+        run: "godot-linux/Godot_v${GODOT_VERSION}-stable_linux.x86_64 --headless --path . --import > import.log 2>&1"
+
+      - name: Run scene and script tests
+        run: "godot-linux/Godot_v${GODOT_VERSION}-stable_linux.x86_64 --headless --path . --script res://tests/test_runner.gd > test_runner.log 2>&1"
+
+      - name: Run controller behaviour test
+        run: "godot-linux/Godot_v${GODOT_VERSION}-stable_linux.x86_64 --headless --path . --script res://tests/test_character_controller.gd -- res://scenes/player.tscn > test_controller.log 2>&1"
+
+      - name: Show test output
+        if: always()
+        run: cat import.log test_runner.log test_controller.log

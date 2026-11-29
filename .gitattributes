@@ -1,0 +1,12 @@
+# Normalize line endings for all files Git treats as text (Godot's recommendation).
+* text=auto eol=lf
+
+# Godot binary assets
+*.png binary
+*.jpg binary
+*.webp binary
+*.ogg binary
+*.wav binary
+*.mp3 binary
+*.ttf binary
+*.otf binary
