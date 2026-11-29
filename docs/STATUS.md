@@ -6,7 +6,7 @@
 
 **M1 灰盒原型完成，经过两次作者试玩，可玩。** 三个核心功能（[shuttle-physics](features/shuttle-physics/design.md)、[shot-selection](features/shot-selection/design.md)、[athlete](features/athlete/design.md)）代码完整、状态 `in progress`，各有一半以上的验收标准已被无头测试证明。其余功能仍是 `idea`。
 
-**所有改动尚未提交**，都在 `~/games/my-first-game` 的工作区里（`git status` 可见 `docs/`、`scripts/`、`prototypes/` 为新增，`scenes/player.tscn` 等旧 2D 文件已删）。下次开始前第一件事建议提交。
+**已提交到分支 `m1-greybox`，PR [#1](https://github.com/bensongchao1989/my-first-game/pull/1) 已开、CI 通过，尚未合并到 `main`。** 两个提交：`feat(m1)` 代码 + 清理旧 2D 文件，`docs` 设计文档。合并后 `main` 才是羽毛球项目；在此之前本地工作区的分支就是 `m1-greybox`。
 
 ## 今天做了什么（2026-11-29，一次会话）
 
@@ -25,7 +25,7 @@
 | `tests/test_athlete.gd` 行为 + 整个 M1 回路 | 45 / 45 |
 | 主场景 300 帧冒烟 | 0 错误 |
 | 设计文档检查器 | 0 错误 0 警告 |
-| CI | 已改为跑两个测试，**尚未在 GitHub 上跑过**（没提交） |
+| CI（PR #1，ubuntu，Godot 4.7.2） | 通过，34 s：75 / 75 和 45 / 45，与本地一致 |
 
 ## 已知问题与待办
 
@@ -38,7 +38,7 @@
 
 ## 下一步（按顺序）
 
-1. **提交**当前工作区。
+1. **合并 PR #1** 到 `main`（或继续在 `m1-greybox` 上迭代，M2 开始前再合并）。
 2. **正式试玩采数**（15 分钟）：不看说明发球 + 接起第一次回球的用时；10 次机器回球跑到圈里的次数。结果写进 [BRIEF](../prototypes/m1-core-loop/BRIEF.md) 的 RESULT，按 KEEP / KILL / RETUNE 决定。
 3. 若 RETUNE 可读性：先只改相机（`scenes/main.tscn` → `Camera3D`），再试。
 4. 若 KEEP：进 **M2**（GDD Milestones）——`ai-opponent`、`match-rules`、`camera`、`hud-and-flow`。每个先按 `game-docs` 流程写 `features/<slug>/design.md`（带数值），再写代码，再补 implementation / testing。AI 从 FSM 起步：预测落点跑位 → 可达时按高度和玩家位置选球路 → 回基底位；三档难度 = 反应延迟 / 移速 / 瞄准误差 / 选球智慧。
@@ -48,3 +48,4 @@
 - 读 [GDD](GDD.md) 的 Pillars、Milestones、Feature index，再读三个 `design.md` 的 Open questions。
 - 跑游戏 `godot --path .`；跑测试见 [CLAUDE.md](../CLAUDE.md)。
 - 调参入口表在 [BRIEF](../prototypes/m1-core-loop/BRIEF.md) 末尾。
+- GitHub 操作（push / `gh`）需要走本机代理：`HTTPS_PROXY=http://127.0.0.1:7897`。
