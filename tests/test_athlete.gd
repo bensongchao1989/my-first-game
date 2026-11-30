@@ -2,7 +2,8 @@
 #   godot --headless --path . --script res://tests/test_athlete.gd
 # Drives real Input actions and steps physics frames: movement speed and clamping, the swing
 # state machine's timings, contact quality, a whiff, then the whole M1 loop on main.tscn
-# (serve -> machine returns -> player misses -> reset -> serve again).
+# (serve -> machine returns -> whiff / hit / miss -> reset) and the playtest counter that
+# tallies those returns (prototypes/m1-core-loop/BRIEF.md).
 # Exit code 0 means every check passed, 1 means one failed (details on stderr). Counted, never
 # a bare assert(): a failed assert would stop before quit() and the process would hang.
 extends SceneTree
@@ -197,22 +198,29 @@ func test_m1_loop() -> void:
 	var shuttle: Shuttle = main.shuttle
 	check(main.phase == main.Phase.SERVE, "main starts in SERVE")
 	check(shuttle.state == Shuttle.State.HELD, "shuttle starts held in the hand")
+	check(main.pt_returns == 0 and not main.pt_started, "playtest counter starts empty and idle")
 	# serve: neutral = flick. Contact lands on the 5th frame after the press (4 WINDUP ticks
 	# + the first ACTIVE tick), so look two frames later than that.
 	await tap("swing")
 	await frames(6)
 	check(shuttle.state == Shuttle.State.FLYING, "serve launches the shuttle")
 	check(main.last_shot == "serve_flick", "neutral serve is the flick (got %s)" % main.last_shot)
+	check(main.pt_started, "playtest clock starts at the player's first input")
 	await _until_landed(shuttle, 400)
 	check(shuttle.state == Shuttle.State.LANDED, "serve lands")
 	check(main.last_land.z > 0.0 and Court.in_bounds(main.last_land), "serve lands in the opponent's half in bounds (%s)" % main.last_land)
 	near(main.last_error, 0.0, 0.001, "predicted landing equals the real landing")
 	check(main.phase == main.Phase.WAIT and main._next == "machine", "machine is queued after a good serve")
-	# machine returns; the player stands still and misses
+	# machine returns; the player swings far too early (a whiff) and the shuttle lands
 	await _until_flying(shuttle, 120)
 	check(main.last_hitter == -1, "machine returned (%s)" % main.last_shot)
+	check(main._pt_return_open, "playtest: an in-bounds machine return opens a trial")
+	await tap("swing")
 	await _until_landed(shuttle, 400)
 	check(main.last_land.z < 0.0 and Court.in_bounds(main.last_land), "machine's shot lands in the player's half in bounds (%s)" % main.last_land)
+	check(main.pt_returns == 1 and main.pt_whiff == 1 and main.pt_hit == 0,
+		"playtest: an early swing that misses is a whiff (returns %d, whiff %d)" % [main.pt_returns, main.pt_whiff])
+	check(main.pt_first_hit_at < 0.0, "playtest: the first-return clock keeps running after a whiff")
 	await frames(int(1.3 * 60))
 	check(main.phase == main.Phase.SERVE, "back to SERVE after the reset delay")
 	check(shuttle.state == Shuttle.State.HELD, "shuttle is back in the hand")
@@ -234,8 +242,54 @@ func test_m1_loop() -> void:
 	if hit:
 		check(main.last_hitter == 1, "player's contact launched a shot (%s)" % main.last_shot)
 		check(shuttle.state == Shuttle.State.FLYING, "shuttle flying after the player's hit")
+		check(main.pt_returns == 2 and main.pt_hit == 1 and main.pt_whiff == 1, "playtest: returning the machine's shot counts as a hit")
+		check(main.pt_first_hit_at >= 0.0 and main.pt_first_hit_at <= main.FIRST_RETURN_LIMIT,
+			"playtest: the first return hit stops the clock at %.1f s" % main.pt_first_hit_at)
+		check(main.pt_log.size() == 1 and main.pt_log[0].begins_with("首发接起"), "playtest: the first return is logged")
+	# the player's shot lands and the rally ends back at SERVE, whichever way it went
+	await _until_phase(main, main.Phase.SERVE, 900)
+	check(main.phase == main.Phase.SERVE, "back to SERVE after the rally")
+	check(main.pt_hit == 1 and main.pt_whiff == 1 and not main._pt_return_open, "playtest: the tally is closed between rallies")
+	# R resets the serve but keeps the tally
+	await tap("restart")
+	await frames(2)
+	check(main.phase == main.Phase.SERVE and shuttle.state == Shuttle.State.HELD, "R goes back to SERVE")
+	check(main.pt_returns >= 2 and main.pt_hit == 1, "playtest: R keeps the tally")
+	# a return the player ignores is a miss
+	var miss_before: int = main.pt_miss
+	var returns_before: int = main.pt_returns
+	await tap("swing")
+	await frames(6)
+	await _until_landed(shuttle, 400)
+	await _until_flying(shuttle, 120)
+	await _until_landed(shuttle, 400)
+	check(main.pt_returns == returns_before + 1 and main.pt_miss == miss_before + 1,
+		"playtest: a return the player ignores is a miss (returns %d, miss %d)" % [main.pt_returns, main.pt_miss])
+	# block verdicts, driven directly: ten headless rallies would take a minute
+	main.pt_block_hit = 7
+	main.pt_block_whiff = 3
+	main._pt_close_block()
+	check(main.pt_blocks_done == 1 and main.pt_log[-1].ends_with("KEEP"), "playtest verdict: 7 hits of 10 is KEEP")
+	main.pt_block_hit = 3
+	main.pt_block_whiff = 0
+	main._pt_close_block()
+	check(main.pt_log[-1].ends_with("KILL"), "playtest verdict: 3 reached of 10 is KILL")
+	main.pt_block_hit = 5
+	main.pt_block_whiff = 4
+	main._pt_close_block()
+	check(main.pt_log[-1].ends_with("RETUNE"), "playtest verdict: reached but mistimed is RETUNE")
+	check(main.pt_block_hit == 0 and main.pt_block_whiff == 0, "playtest: a closed block resets its tally")
+	await frames(2)
+	check("试玩采数" in main.hud_playtest.text and "KEEP" in main.hud_playtest.text, "playtest HUD shows the tally and the verdicts")
 	main.queue_free()
 	await physics_frame
+
+
+func _until_phase(main: Node3D, p: int, max: int) -> void:
+	for _i in max:
+		if main.phase == p:
+			return
+		await physics_frame
 
 
 func _until_landed(s: Shuttle, max: int) -> void:
