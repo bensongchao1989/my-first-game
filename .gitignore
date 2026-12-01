@@ -24,3 +24,6 @@ export_credentials.cfg
 
 # Local test / smoke logs
 *.log
+
+# Claude Code local settings (per-machine permissions)
+.claude/settings.local.json

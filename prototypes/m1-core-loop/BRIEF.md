@@ -21,6 +21,23 @@ RESULT:     retune 待定 — 试玩 1（2026-11-29，作者本人）：A/D 左�
             数字（60 s 内首发球 + 接起、10 次 ≥ 7 次跑到圈里）尚未正式计数。
 ```
 
+## 正式采数怎么做（2026-11-30 起有工具）
+
+HUD 第三块"试玩采数"按上面的 KEEP 标准自动计数，同样的行也打到终端
+（`godot --path . 2>&1 | tee playtest.log`，事后 `grep PLAYTEST playtest.log`）。
+
+| 数 | 怎么读 |
+|---|---|
+| 首发：X.X s 接起，达标 / 超时 | 60 s 时钟从玩家**第一次按键**起（交接键盘的时间不算），第一次接起机器回球时停表；对应 KEEP 第 1 条 |
+| 机器回球 N 次   命中 · 挥空 · 没挥 | 每次机器回球三种结局：命中 = 碰到球；挥空 = 挥了没碰到（跑到了、时机错，即下面的 RETUNE 情形）；没挥 = 没挥拍 |
+| 不计 | 机器打出界外球或触网：不是该追的球，不进分母 |
+| 本组 k/10 | 每 10 次计入的回球为一组，满 10 次给判定：命中 ≥ 7 → KEEP；到达（命中 + 挥空）< 4 → KILL；其余 → RETUNE |
+
+- **R 不清零**：玩家按 R 只重置发球，计数保留；重开游戏才清零。要丢弃一次失败的会话就重开。
+- KILL 的第二个条件（"看了落点圈也判断不出深浅"）计数器看不见，仍由观察者判断。
+- 正式采数时建议把调试块藏起来（它直接显示预测落点数值）：`main.gd` `_ready()` 加一行 `hud_debug.visible = false`。
+- 试玩结束把 HUD 第三块或 `PLAYTEST` 行抄进上面的 RESULT。
+
 ## 顺便观察（不是本原型要回答的）
 
 - 按住 W 跑向网时挥拍，打出的"向网球"（吊 / 放网 / 推）是不是你想要的？如果想挑高，要记得松开 W 再按 S。
@@ -36,3 +53,4 @@ RESULT:     retune 待定 — 试玩 1（2026-11-29，作者本人）：A/D 左�
 | 球路落点 / 顶点 | `scripts/shots.gd` → `TARGET_Z`、`APEX` |
 | 机器回球类型、延迟 | `scripts/main.gd` → `MACHINE_SHOTS`、`MACHINE_DELAY`、`MACHINE_QUALITY` |
 | 相机 | `scenes/main.tscn` → `Camera3D` 的 `position` / `rotation` / `fov` |
+| 采数：一组几次、首发时限、KEEP / KILL 阈值 | `scripts/main.gd` → `PLAYTEST_BLOCK`、`FIRST_RETURN_LIMIT`、`PLAYTEST_KEEP`、`PLAYTEST_KILL_BELOW` |
