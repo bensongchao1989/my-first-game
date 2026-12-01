@@ -1,10 +1,13 @@
 class_name Athlete
 extends CharacterBody3D
-## The athlete: eight-way movement on the court plane, confined to one half, and a
-## three-phase swing whose contact is the first physics frame the shuttle is inside the
-## reach sphere (docs/features/athlete/design.md). It knows nothing about shots: it reports
-## the contact point, the timing quality and the held directions, and the match decides
-## the shot. Numbers mirror the design note; change both together.
+## The athlete under the courtside camera (prototypes/side-view/BRIEF.md): eight-way movement
+## on the court plane, confined to one half, and a three-phase swing whose contact is the first
+## physics frame the shuttle is inside the reach sphere (docs/features/athlete/design.md). It
+## knows nothing about shots: it reports the contact point, the timing quality and the held
+## directions, and the match decides the shot. Numbers mirror the design note; change both
+## together. Only the input mapping differs from the behind view: the camera now sits past the
+## side line looking across the court, so screen directions map to world axes differently
+## (see _move / _hit).
 
 signal contacted(contact: Vector3, quality: float, forward: bool, back: bool, aim: int, serving: bool)
 signal swung
@@ -26,14 +29,17 @@ const REACH_RADIUS := 1.25       # m
 const QUALITY_RADIUS_FULL := 0.5  # m from the reach centre: quality 1.0
 const QUALITY_MIN := 0.6
 const HAND := Vector3(0.3, 1.1, 0.4)  # local: where a held shuttle sits
-const X_LIMIT := 3.0             # m
+const X_LIMIT := 3.0             # m: a little past the side lines (2.59)
 const Z_NEAR_NET := 0.3          # m from the net plane
 const Z_BEHIND_BASE := 7.2       # m from the net plane
 const BODY_COLOR := Color(0.9, 0.22, 0.2)
-const LEAN_ANGLE := -0.35        # rad, pivot pitch during a swing (visual only)
+const BODY_COLOR_P2 := Color(0.2, 0.4, 0.9)
+const LEAN_ANGLE := 0.35         # rad, pivot pitch toward the net during a swing (visual only)
 
-## +1 for the athlete on -Z hitting toward +Z (the player), -1 for the opponent.
+## +1 for the athlete on -Z hitting toward +Z (P1, screen left), -1 for the opponent.
 @export var side := 1.0
+## 1 = P1 (move_left/right/forward/back, swing), 2 = P2 (p2_left/right/forward/back, p2_swing).
+@export var player := 1
 
 var swing: Swing = Swing.NONE
 var swing_timer := 0.0
@@ -66,7 +72,7 @@ func _ready() -> void:
 	body.height = 1.7
 	mesh.mesh = body
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = BODY_COLOR
+	mat.albedo_color = BODY_COLOR if player == 1 else BODY_COLOR_P2
 	mat.roughness = 0.7
 	mesh.material_override = mat
 	mesh.position = Vector3(0, 0.85, 0)
@@ -94,22 +100,29 @@ func is_swinging() -> bool:
 	return swing != Swing.NONE
 
 
-## Input for one tick, in the athlete's own frame (x right, y forward). Split out so the
-## AI can drive the same body later without touching movement.
+## The Input Map action for a logical control ("left", "right", "forward", "back", "swing"):
+## P1 keeps the M1 names, P2 uses the p2_* set (project.godot).
+func _action(logic: String) -> String:
+	if player == 1:
+		return "swing" if logic == "swing" else "move_" + logic
+	return "p2_" + logic
+
+
+## Held directions for one tick in screen space: x = -left / +right, y = -down / +up.
+## Split out so the AI can drive the same body later without touching movement.
 func _read_input() -> Vector2:
 	if not input_enabled:
 		return Vector2.ZERO
-	return Input.get_vector("move_left", "move_right", "move_back", "move_forward")
+	return Input.get_vector(_action("left"), _action("right"), _action("back"), _action("forward"))
 
 
 func _move(delta: float) -> void:
 	var iv := _read_input()
 	if serving:
 		iv = Vector2.ZERO  # the serve is taken from a fixed spot (design rule 9)
-	# The camera sits behind the athlete looking the same way, so screen-left is the
-	# athlete's left = +X * side (someone facing +Z has +X on their left). Input.get_vector
-	# gives +x for "right", hence the minus.
-	var wish := Vector3(-iv.x * side, 0.0, iv.y * side)
+	# The camera looks along +X from the side line, down at the court: screen-right is world
+	# +Z and screen-up (away from the camera) is world +X, for both athletes. No side flip.
+	var wish := Vector3(iv.y, 0.0, iv.x)
 	var factor := 1.0
 	if swing == Swing.WINDUP or swing == Swing.ACTIVE:
 		factor = SWING_MOVE_FACTOR
@@ -125,7 +138,7 @@ func _move(delta: float) -> void:
 
 
 func _tick_swing(delta: float) -> void:
-	if input_enabled and Input.is_action_just_pressed("swing"):
+	if input_enabled and Input.is_action_just_pressed(_action("swing")):
 		start_swing()
 	if swing == Swing.NONE:
 		return
@@ -150,7 +163,7 @@ func start_swing() -> void:
 		return
 	swing_hit = false
 	_enter(Swing.WINDUP, WINDUP)
-	_target_lean = LEAN_ANGLE
+	_target_lean = LEAN_ANGLE * side
 	swung.emit()
 
 
@@ -187,9 +200,13 @@ func _hit(point: Vector3, quality: float) -> void:
 	swing_hit = true
 	_target_lean = 0.0
 	_enter(Swing.RECOVERY, RECOVERY)
-	var forward := input_enabled and Input.is_action_pressed("move_forward")
-	var back := input_enabled and Input.is_action_pressed("move_back")
+	# Directions are sampled at the contact frame (design rule 2) and mean the same to the
+	# hitter as in the behind view: "forward" runs at the net (screen-right for P1, screen-left
+	# for P2), "back" away from it, and the depth keys aim to the hitter's left / right
+	# (screen-up is P1's left, P2's right). aim is -1 for the hitter's left, as Shots expects.
+	var iv := _read_input()
+	var toward := iv.x * side
 	var aim := 0
-	if input_enabled:
-		aim = (1 if Input.is_action_pressed("move_right") else 0) - (1 if Input.is_action_pressed("move_left") else 0)
-	contacted.emit(point, quality, forward, back, aim, was_serve)
+	if absf(iv.y) > 0.5:
+		aim = -1 if iv.y * side > 0.0 else 1
+	contacted.emit(point, quality, toward > 0.5, toward < -0.5, aim, was_serve)

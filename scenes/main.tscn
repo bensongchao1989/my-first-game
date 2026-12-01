@@ -6,9 +6,9 @@
 script = ExtResource("1_main")
 
 [node name="Camera3D" type="Camera3D" parent="."]
-position = Vector3(0, 5.2, -9.0)
-rotation = Vector3(-0.4363, 3.14159, 0)
-fov = 50.0
+position = Vector3(-11, 5, 0)
+rotation = Vector3(-0.349, -1.5708, 0)
+fov = 45.0
 current = true
 
 [node name="Sun" type="DirectionalLight3D" parent="."]
@@ -22,7 +22,7 @@ offset_left = 16.0
 offset_top = 12.0
 offset_right = 1140.0
 offset_bottom = 36.0
-text = "WASD / 方向键 跑位    Space / J 挥拍    发球：W 短 · S 长 · 不按 平快    击球方向：W 向网 · S 底线 · A / D 瞄左右    R 重置"
+text = "P1 WASD 跑 Space/J 挥拍    P2 方向键 跑 Enter 挥拍    触球时按住的方向：朝网=短/杀/吊/放，离网=长/高远/挑，不按=平抽；上下=瞄左右    R 重置"
 
 [node name="Debug" type="Label" parent="HUD"]
 offset_left = 16.0
@@ -33,9 +33,9 @@ text = ""
 
 [node name="Message" type="Label" parent="HUD"]
 offset_left = 0.0
-offset_top = 180.0
+offset_top = 168.0
 offset_right = 1152.0
-offset_bottom = 230.0
+offset_bottom = 218.0
 theme_override_font_sizes/font_size = 32
 horizontal_alignment = 1
 text = ""
@@ -53,4 +53,4 @@ offset_left = 16.0
 offset_top = 612.0
 offset_right = 1136.0
 offset_bottom = 640.0
-text = "高点 · M1 灰盒原型：一个人 + 一个发球机（没有对手移动，没有计分）"
+text = "高点 · 场边视角原型（边线正中的透视机位，两边对称；物理与球路表不变）"
